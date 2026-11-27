@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import Source
 from app.db import SessionLocal
-from app.fetchers import html_listing, rss_link_filter
+from app.fetchers import FetchedItem, html_listing, is_http_url, rss_link_filter
 from app.models import Article, SourceStatus
 from app.sources_store import list_enabled_sources
 from app.summarize import summarize_article
@@ -17,6 +17,28 @@ logger = logging.getLogger("customrss.aggregator")
 
 running_sources: set[str] = set()
 active_fetch_runs = 0
+
+
+def _sanitize(items: list[FetchedItem]) -> list[FetchedItem]:
+    """http(s)以外のリンク(javascript: など)を持つ記事を除外し、画像URLも同様に検査する。"""
+    result = []
+    for item in items:
+        if not is_http_url(item.link):
+            continue
+        if not is_http_url(item.image_url):
+            item.image_url = None
+        result.append(item)
+    return result
+
+
+def _fetch_items(source: Source, known_links: set[str]) -> list[FetchedItem]:
+    if source.type == "rss_link_filter":
+        items = rss_link_filter.fetch(source)
+    elif source.type == "html_listing":
+        items = html_listing.fetch(source, known_links=known_links)
+    else:
+        raise ValueError(f"unknown source type: {source.type}")
+    return _sanitize(items)
 
 
 def _known_links_for(session, source_name: str) -> set[str]:
@@ -40,13 +62,7 @@ def _fetch_source(source: Source) -> int:
     new_count = 0
     try:
         known_links = _known_links_for(session, source.name)
-
-        if source.type == "rss_link_filter":
-            items = rss_link_filter.fetch(source)
-        elif source.type == "html_listing":
-            items = html_listing.fetch(source, known_links=known_links)
-        else:
-            raise ValueError(f"unknown source type: {source.type}")
+        items = _fetch_items(source, known_links)
 
         for item in items:
             if item.link in known_links:
@@ -105,12 +121,7 @@ def _fetch_source(source: Source) -> int:
 
 def test_fetch(source: Source, limit: int = 5) -> tuple[list, int]:
     """DBに書き込まずに取得だけ試す(ソース設定フォームの「テスト取得」用)。"""
-    if source.type == "rss_link_filter":
-        items = rss_link_filter.fetch(source)
-    elif source.type == "html_listing":
-        items = html_listing.fetch(source, known_links=set())
-    else:
-        raise ValueError(f"unknown source type: {source.type}")
+    items = _fetch_items(source, known_links=set())
     return items[:limit], len(items)
 
 

@@ -3,11 +3,11 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import threading
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from fastapi import FastAPI, Form, Query, Request
 from pydantic import BaseModel
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, update
@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 from app import aggregator
 from app.aggregator import fetch_all, running_sources, test_fetch
 from app.db import SessionLocal, init_db
+from app.fetchers import is_http_url
 from app.models import Article, SourceStatus
 from app.scheduler import start as start_scheduler
 from app.sources_store import (
@@ -31,6 +32,42 @@ logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="CustomRSSReader")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
+
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _is_same_origin_request(request: Request) -> bool:
+    """CSRF対策: 状態を変更するリクエストがこのアプリ自身の画面から送られたものか判定する。
+
+    1. Sec-Fetch-Site ヘッダ(主要ブラウザが自動付与し、ページ側からは偽装できない)があればそれで判定する。
+    2. 無ければ Origin(無ければ Referer)のホストを、Host / X-Forwarded-Host と比較する。
+    3. どちらのヘッダも無い場合はブラウザ以外(curl等)からのアクセスとみなして許可する。
+       CSRFはブラウザが勝手に送るリクエストを悪用する攻撃なので、これで防御対象は網羅できる。
+    """
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None:
+        return fetch_site in ("same-origin", "none")
+
+    origin = request.headers.get("origin") or request.headers.get("referer")
+    if not origin:
+        return True
+    origin_host = urlparse(origin).netloc.lower()
+    host_headers = (request.headers.get("host", ""), request.headers.get("x-forwarded-host", ""))
+    allowed_hosts = {
+        host.strip().lower()
+        for header in host_headers
+        for host in header.split(",")
+        if host.strip()
+    }
+    return origin_host in allowed_hosts
+
+
+@app.middleware("http")
+async def csrf_protect(request: Request, call_next):
+    if request.method in _UNSAFE_METHODS and not _is_same_origin_request(request):
+        return PlainTextResponse("Forbidden: cross-site request", status_code=403)
+    return await call_next(request)
+
 
 JST = dt.timezone(dt.timedelta(hours=9))
 
@@ -145,6 +182,9 @@ def read_article(article_id: int):
     try:
         article = session.get(Article, article_id)
         if article is None:
+            return RedirectResponse("/")
+        if not is_http_url(article.link):
+            # javascript: などのリンクへは転送しない(過去に保存された記事への対策も兼ねる)
             return RedirectResponse("/")
         article.is_read = True
         session.commit()

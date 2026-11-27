@@ -132,14 +132,45 @@ document.getElementById("test-fetch-btn").addEventListener("click", async () => 
   const res = await fetch("/sources/test", { method: "POST", body: new FormData(form) });
   const data = await res.json();
 
+  // 取得結果は外部サイト由来の文字列なので、innerHTMLではなくtextContentで「ただの文字」として表示する(XSS対策)
+  resultBox.replaceChildren();
+
   if (!data.ok) {
-    resultBox.innerHTML = `<p class="test-error">エラー: ${data.error}</p>`;
+    const p = document.createElement("p");
+    p.className = "test-error";
+    p.textContent = `エラー: ${data.error}`;
+    resultBox.append(p);
     return;
   }
 
-  const items = data.sample.map((i) => `<li><a href="${i.link}" target="_blank" rel="noopener">${i.title}</a></li>`).join("");
-  resultBox.innerHTML = `<p>合計 ${data.total} 件マッチ(先頭${data.sample.length}件を表示)</p><ul>${items}</ul>`;
+  const summary = document.createElement("p");
+  summary.textContent = `合計 ${data.total} 件マッチ(先頭${data.sample.length}件を表示)`;
+  const ul = document.createElement("ul");
+  for (const i of data.sample) {
+    const li = document.createElement("li");
+    if (isHttpUrl(i.link)) {
+      const a = document.createElement("a");
+      a.href = i.link;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = i.title;
+      li.append(a);
+    } else {
+      li.textContent = i.title;
+    }
+    ul.append(li);
+  }
+  resultBox.append(summary, ul);
 });
+
+function isHttpUrl(value) {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 </script>
 
 {% endblock %}

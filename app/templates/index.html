@@ -375,8 +375,18 @@ const bulkActions = {
     });
   },
   "open": (items) => {
+    const isHttpUrl = (value) => {
+      try {
+        const { protocol } = new URL(value);
+        return protocol === "http:" || protocol === "https:";
+      } catch {
+        return false;
+      }
+    };
     let blocked = 0;
     items.forEach((li) => {
+      // javascript: などのリンクは開かない(XSS対策)
+      if (!isHttpUrl(li.dataset.link)) return;
       const w = window.open(li.dataset.link, "_blank");
       if (w) {
         w.opener = null;

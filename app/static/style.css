@@ -538,3 +538,81 @@ fieldset legend {
 .test-error {
   color: #dc2626;
 }
+
+/* ---- ソース追加・編集フォーム ---- */
+
+.guide-box,
+.guide-text {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  max-width: 720px;
+}
+
+.guide-box p {
+  margin: 0.3rem 0;
+}
+
+.guide-text summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.guide-text a {
+  color: var(--accent);
+}
+
+.guide-text pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0.5rem 0 0;
+  padding: 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+fieldset > p.hint {
+  margin: 0 0 0.75rem;
+  max-width: 640px;
+}
+
+.form-row > .hint {
+  max-width: 640px;
+}
+
+.req {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #fff;
+  background: #dc2626;
+  border-radius: 4px;
+  padding: 0 0.3rem;
+  margin-left: 0.2rem;
+  vertical-align: 1px;
+}
+
+.req[hidden] {
+  display: none;
+}
+
+code.key {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 0.3rem;
+}

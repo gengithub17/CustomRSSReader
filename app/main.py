@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import threading
+from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
 from fastapi import FastAPI, Form, Query, Request
@@ -286,6 +287,23 @@ def sources_status(request: Request):
         session.close()
 
 
+SOURCE_GUIDE_PATH = Path(__file__).parent / "docs" / "source_guide.md"
+
+
+def _source_guide_text() -> str:
+    return SOURCE_GUIDE_PATH.read_text(encoding="utf-8")
+
+
+# ソース追加・編集画面で設定ガイドをテキストのまま表示するため、テンプレートから呼べるようにする
+templates.env.globals["source_guide_text"] = _source_guide_text
+
+
+@app.get("/sources/guide.md")
+def source_guide():
+    """ソース設定ガイド(Markdown)。人が読むほか、AIに渡す判断材料にもなる。ブラウザでそのまま読めるようtext/plainで返す。"""
+    return PlainTextResponse(_source_guide_text())
+
+
 @app.get("/sources/new")
 def source_new_form(request: Request):
     return templates.TemplateResponse(
@@ -303,6 +321,12 @@ async def source_new_submit(request: Request):
             return templates.TemplateResponse(
                 "source_form.html",
                 {"request": request, "row": None, "error": "ソース名は必須です。"},
+            )
+        if "/" in name:
+            # /sources/{name}/edit などのURLに使うため、"/" を含むと編集・削除できなくなる
+            return templates.TemplateResponse(
+                "source_form.html",
+                {"request": request, "row": None, "error": "ソース名に「/」は使えません。"},
             )
         if get_source(session, name) is not None:
             return templates.TemplateResponse(

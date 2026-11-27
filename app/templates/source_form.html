@@ -6,99 +6,146 @@
 
 {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
 
+<div class="guide-box">
+  <p>読みたいサイト(とカテゴリ)を登録すると、定期的に巡回して新着記事を集めます。
+    各項目の説明を見ながら入力し、保存する前に<strong>「この設定でテスト取得」</strong>で記事が取れるか確認してください。</p>
+  <p>各項目の詳しい仕様やアプリの動き方は、下の「設定ガイド」にまとめています。
+    このテキストはAIに渡すこともできます。目的のサイトと一緒に伝えると、AIが入力すべき値を判断する材料になります。</p>
+</div>
+
+<details class="guide-text">
+  <summary>設定ガイド(テキスト)</summary>
+  <p class="hint"><a href="/sources/guide.md" target="_blank" rel="noopener">テキストだけを別タブで開く</a></p>
+  <pre>{{ source_guide_text() }}</pre>
+</details>
+
 <form id="source-form" method="post" action="{{ ('/sources/' ~ (row.name|urlencode) ~ '/edit') if row else '/sources/new' }}">
-  <div class="form-row">
-    <label>ソース名</label>
-    <input type="text" name="name" value="{{ row.name if row else '' }}" {% if row %}readonly{% endif %} required>
-  </div>
+  <fieldset>
+    <legend>基本設定</legend>
 
-  <div class="form-row">
-    <label>有効</label>
-    <label class="checkbox-label"><input type="checkbox" name="enabled" {% if not row or row.enabled %}checked{% endif %}> 有効にする</label>
-  </div>
+    <div class="form-row">
+      <label for="f-name">ソース名 <span class="req">必須</span> <code class="key">name</code></label>
+      <span class="hint">一覧画面に表示される名前。他のソースと重複不可で、<strong>作成後は変更できません</strong>。「/」は使えません。</span>
+      <input id="f-name" type="text" name="name" value="{{ row.name if row else '' }}" {% if row %}readonly{% endif %} required
+             placeholder="Example Blog - AI">
+    </div>
 
-  <div class="form-row">
-    <label>取得方式</label>
-    <select name="type" id="type-select">
-      <option value="rss_link_filter" {% if row and row.type == 'rss_link_filter' %}selected{% endif %}>RSS + リンク/カテゴリでフィルタ</option>
-      <option value="html_listing" {% if row and row.type == 'html_listing' %}selected{% endif %}>一覧ページを直接スクレイピング(RSSなし)</option>
-    </select>
-  </div>
+    <div class="form-row">
+      <label>有効 <code class="key">enabled</code></label>
+      <label class="checkbox-label"><input type="checkbox" name="enabled" {% if not row or row.enabled %}checked{% endif %}> 定期巡回の対象にする</label>
+    </div>
 
-  <div class="form-row">
-    <label>base_url</label>
-    <input type="text" name="base_url" value="{{ row.base_url if row else '' }}" placeholder="https://example.com">
-  </div>
+    <div class="form-row">
+      <label for="type-select">取得方式 <span class="req">必須</span> <code class="key">type</code></label>
+      <span class="hint">サイトにRSS/Atomフィードがあれば「RSS + フィルタ」を選んでください(安定して動きます)。
+        フィードが無いサイトは「一覧ページを直接読み取る」を選び、記事一覧ページの構造をCSSセレクタで指定します。</span>
+      <select name="type" id="type-select">
+        <option value="rss_link_filter" {% if row and row.type == 'rss_link_filter' %}selected{% endif %}>RSS + フィルタ(サイトにRSS/Atomフィードがある場合)</option>
+        <option value="html_listing" {% if row and row.type == 'html_listing' %}selected{% endif %}>一覧ページを直接読み取る(フィードが無い場合)</option>
+      </select>
+    </div>
+
+    <div class="form-row">
+      <label for="f-base-url">サイトのURL <span class="req req-html">一覧ページ方式では必須</span> <code class="key">base_url</code></label>
+      <span class="hint">サイトのトップページのURL。一覧ページ方式では、記事リンクや画像の相対パスをこのURLを基準に補完します。</span>
+      <input id="f-base-url" type="text" name="base_url" value="{{ row.base_url if row else '' }}" placeholder="https://example.com">
+    </div>
+  </fieldset>
 
   <fieldset id="fieldset-rss">
-    <legend>RSS + フィルタ設定</legend>
+    <legend>RSS + フィルタの設定</legend>
     <div class="form-row">
-      <label>feed_url</label>
-      <input type="text" name="feed_url" value="{{ row.feed_url or '' if row else '' }}" placeholder="https://example.com/feed/">
+      <label for="f-feed-url">フィードのURL <span class="req">必須</span> <code class="key">feed_url</code></label>
+      <span class="hint">RSS/AtomフィードのURL。よくある場所: <code>/feed/</code>、<code>/rss.xml</code>、<code>/index.xml</code>、<code>/atom.xml</code>。
+        カテゴリ専用のフィードがあればそれを指定し、下の絞り込み条件は空でOKです。</span>
+      <input id="f-feed-url" type="text" name="feed_url" value="{{ row.feed_url or '' if row else '' }}" placeholder="https://example.com/feed/">
+    </div>
+    <p class="hint">下の2つの絞り込み条件が両方とも空なら、フィードの全記事を取り込みます。
+      どちらかを指定すると、<strong>どちらか一方でも一致した記事</strong>だけを取り込みます。</p>
+    <div class="form-row">
+      <label for="f-prefixes">URLパスで絞り込み(任意) <code class="key">include_path_prefixes</code></label>
+      <span class="hint">記事URLのドメインより後ろ(パス)がこの文字列で始まる記事だけを採用。1行に1つ。
+        例: 記事URLが <code>https://example.com/ai/2024/xxx</code> なら <code>/ai/</code></span>
+      <textarea id="f-prefixes" name="include_path_prefixes" rows="3" placeholder="/category-slug/">{{ row.include_path_prefixes or '' if row else '' }}</textarea>
     </div>
     <div class="form-row">
-      <label>include_path_prefixes<br><span class="hint">記事URLのパスがこれで始まれば採用(1行1件)</span></label>
-      <textarea name="include_path_prefixes" rows="3" placeholder="/category-slug/">{{ row.include_path_prefixes or '' if row else '' }}</textarea>
-    </div>
-    <div class="form-row">
-      <label>include_categories<br><span class="hint">RSSの&lt;category&gt;タグがこれに一致すれば採用(1行1件)</span></label>
-      <textarea name="include_categories" rows="3">{{ row.include_categories or '' if row else '' }}</textarea>
+      <label for="f-categories">カテゴリ名で絞り込み(任意) <code class="key">include_categories</code></label>
+      <span class="hint">フィード内の &lt;category&gt; タグと完全に一致(大文字小文字も区別)する記事だけを採用。1行に1つ。
+        サイト上の分類名とフィードのカテゴリ名が違うこともあるので、迷ったらURLパスでの絞り込みがおすすめです。</span>
+      <textarea id="f-categories" name="include_categories" rows="3" placeholder="Technology">{{ row.include_categories or '' if row else '' }}</textarea>
     </div>
   </fieldset>
 
   <fieldset id="fieldset-html">
-    <legend>一覧ページスクレイピング設定</legend>
+    <legend>一覧ページを直接読み取る設定</legend>
+    <p class="hint">サーバは<strong>ページのソース(JavaScript実行前のHTML)</strong>を読みます。
+      ブラウザで表示されていても、JavaScriptで後から読み込まれる一覧は取得できません。</p>
     <div class="form-row">
-      <label>list_url_template<br><span class="hint">{page} は0始まりのページ番号に置換される</span></label>
-      <input type="text" name="list_url_template" value="{{ row.list_url_template or '' if row else '' }}"
+      <label for="f-list-url">一覧ページのURL <span class="req">必須</span> <code class="key">list_url_template</code></label>
+      <span class="hint">カテゴリの記事一覧ページのURL。<code>{page}</code> と書いた部分がページ番号(<strong>0から始まる</strong>: 0, 1, 2, …)に置き換わります。
+        ページ送りが不要なら <code>{page}</code> は不要です。</span>
+      <input id="f-list-url" type="text" name="list_url_template" value="{{ row.list_url_template or '' if row else '' }}"
              placeholder="https://example.com/blog?category=1&page={page}">
     </div>
     <div class="form-row">
-      <label>max_pages</label>
-      <input type="number" name="max_pages" min="1" value="{{ row.max_pages if row else 1 }}">
+      <label for="f-max-pages">読むページ数 <code class="key">max_pages</code></label>
+      <span class="hint">1回の巡回で読む一覧ページの数。相手サイトの負担にならないよう、通常は1〜3にしてください。</span>
+      <input id="f-max-pages" type="number" name="max_pages" min="1" value="{{ row.max_pages if row else 1 }}">
     </div>
     <div class="form-row">
-      <label>打ち切り</label>
+      <label>打ち切り <code class="key">stop_when_no_new_items</code></label>
       <label class="checkbox-label">
         <input type="checkbox" name="stop_when_no_new_items" {% if not row or row.stop_when_no_new_items %}checked{% endif %}>
-        既知の記事に到達したらページ取得を打ち切る
+        取得済みの記事が出てきたら、それ以降のページは読まない(推奨)
       </label>
     </div>
+
+    <p class="hint">以下はCSSセレクタで指定します。ブラウザで一覧ページを右クリック →「検証」で要素を調べると見つけやすいです。
+      「記事カード」以外は、<strong>記事カードの内側</strong>から探されます。</p>
     <div class="form-row">
-      <label>selectors.item</label>
-      <input type="text" name="selector_item" value="{{ row.selector_item or '' if row else '' }}" placeholder="article.card">
+      <label for="f-sel-item">記事カード <span class="req">必須</span> <code class="key">selectors.item</code></label>
+      <span class="hint">記事1件分を囲む要素。ページ内の記事の数だけ一致するセレクタにします。</span>
+      <input id="f-sel-item" type="text" name="selector_item" value="{{ row.selector_item or '' if row else '' }}" placeholder="article.card">
     </div>
     <div class="form-row">
-      <label>selectors.link</label>
-      <input type="text" name="selector_link" value="{{ row.selector_link or '' if row else '' }}" placeholder="h2 a">
+      <label for="f-sel-link">記事へのリンク <span class="req">必須</span> <code class="key">selectors.link</code></label>
+      <span class="hint">カード内の記事リンク(&lt;a&gt;要素)。その <code>href</code> を記事URLとして使います。</span>
+      <input id="f-sel-link" type="text" name="selector_link" value="{{ row.selector_link or '' if row else '' }}" placeholder="h2 a">
     </div>
     <div class="form-row">
-      <label>selectors.title</label>
-      <input type="text" name="selector_title" value="{{ row.selector_title or '' if row else '' }}" placeholder="h2 a">
+      <label for="f-sel-title">タイトル <span class="req">必須</span> <code class="key">selectors.title</code></label>
+      <span class="hint">カード内のタイトル要素。リンクと同じ要素でも構いません。</span>
+      <input id="f-sel-title" type="text" name="selector_title" value="{{ row.selector_title or '' if row else '' }}" placeholder="h2 a">
     </div>
     <div class="form-row">
-      <label>selectors.date(省略可)</label>
-      <input type="text" name="selector_date" value="{{ row.selector_date or '' if row else '' }}" placeholder=".date span">
+      <label for="f-sel-date">日付(任意) <code class="key">selectors.date</code></label>
+      <span class="hint">カード内の日付要素。下の「日付の書式」とセットで指定したときだけ使われます。</span>
+      <input id="f-sel-date" type="text" name="selector_date" value="{{ row.selector_date or '' if row else '' }}" placeholder=".date span">
     </div>
     <div class="form-row">
-      <label>selectors.date_format(省略可)</label>
-      <input type="text" name="selector_date_format" value="{{ row.selector_date_format or '' if row else '' }}" placeholder="%B %d, %Y">
+      <label for="f-sel-date-format">日付の書式(任意) <code class="key">selectors.date_format</code></label>
+      <span class="hint">日付の文字列の形。要素の文字列全体と完全に一致する必要があります。
+        例: <code>2024-05-01</code> → <code>%Y-%m-%d</code>、<code>2024年5月1日</code> → <code>%Y年%m月%d日</code>、<code>May 1, 2024</code> → <code>%B %d, %Y</code></span>
+      <input id="f-sel-date-format" type="text" name="selector_date_format" value="{{ row.selector_date_format or '' if row else '' }}" placeholder="%Y-%m-%d">
     </div>
     <div class="form-row">
-      <label>selectors.summary(省略可)</label>
-      <input type="text" name="selector_summary" value="{{ row.selector_summary or '' if row else '' }}" placeholder=".summary">
+      <label for="f-sel-summary">概要文(任意) <code class="key">selectors.summary</code></label>
+      <input id="f-sel-summary" type="text" name="selector_summary" value="{{ row.selector_summary or '' if row else '' }}" placeholder=".summary">
     </div>
     <div class="form-row">
-      <label>selectors.image(省略可)</label>
-      <input type="text" name="selector_image" value="{{ row.selector_image or '' if row else '' }}" placeholder="img">
+      <label for="f-sel-image">サムネイル画像(任意) <code class="key">selectors.image</code></label>
+      <span class="hint">カード内の &lt;img&gt; 要素。<code>src</code> 属性を画像URLとして使います。</span>
+      <input id="f-sel-image" type="text" name="selector_image" value="{{ row.selector_image or '' if row else '' }}" placeholder="img">
     </div>
   </fieldset>
 
   <fieldset>
-    <legend>要約(重要文抽出)用</legend>
+    <legend>要約(重要文の抜き出し)</legend>
     <div class="form-row">
-      <label>content_selector<br><span class="hint">記事本文ページの本文コンテナ。省略時は自動推定を試みる</span></label>
-      <input type="text" name="content_selector" value="{{ row.content_selector or '' if row else '' }}" placeholder=".article-body">
+      <label for="f-content">記事本文の要素(任意) <code class="key">content_selector</code></label>
+      <span class="hint">記事ページで本文を囲む要素のCSSセレクタ。ここから重要な文を3つ抜き出して一覧に表示します。
+        空欄なら自動で本文を推定します(多くのサイトは空欄で動きます)。</span>
+      <input id="f-content" type="text" name="content_selector" value="{{ row.content_selector or '' if row else '' }}" placeholder=".article-body">
     </div>
   </fieldset>
 
@@ -112,6 +159,7 @@
 <div id="test-result"></div>
 
 <script>
+const form = document.getElementById("source-form");
 const typeSelect = document.getElementById("type-select");
 const fieldsetRss = document.getElementById("fieldset-rss");
 const fieldsetHtml = document.getElementById("fieldset-html");
@@ -120,12 +168,23 @@ function syncFieldsets() {
   const isHtml = typeSelect.value === "html_listing";
   fieldsetRss.hidden = isHtml;
   fieldsetHtml.hidden = !isHtml;
+  document.querySelectorAll(".req-html").forEach((el) => { el.hidden = !isHtml; });
 }
 typeSelect.addEventListener("change", syncFieldsets);
 syncFieldsets();
 
+function isHttpUrl(value) {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+// ---- テスト取得 ----
+
 document.getElementById("test-fetch-btn").addEventListener("click", async () => {
-  const form = document.getElementById("source-form");
   const resultBox = document.getElementById("test-result");
   resultBox.textContent = "取得を試しています...";
 
@@ -139,7 +198,7 @@ document.getElementById("test-fetch-btn").addEventListener("click", async () => 
     const p = document.createElement("p");
     p.className = "test-error";
     p.textContent = `エラー: ${data.error}`;
-    resultBox.append(p);
+    resultBox.append(p, retryHint());
     return;
   }
 
@@ -161,15 +220,14 @@ document.getElementById("test-fetch-btn").addEventListener("click", async () => 
     ul.append(li);
   }
   resultBox.append(summary, ul);
+  if (data.total === 0) resultBox.append(retryHint());
 });
 
-function isHttpUrl(value) {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
+function retryHint() {
+  const p = document.createElement("p");
+  p.className = "hint";
+  p.textContent = "うまくいかない場合の原因の目安は、上の「設定ガイド」の6章にあります。AIに相談する場合は、このテスト結果も一緒に伝えてください。";
+  return p;
 }
 </script>
 
